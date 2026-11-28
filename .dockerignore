@@ -1,0 +1,7 @@
+target/
+target/script-booking-system/
+.git/
+.idea/
+docs/
+*.log
+*.pdf
