@@ -43,6 +43,17 @@ public class SecurityFilter implements Filter {
             response.setCharacterEncoding("UTF-8");
         }
 
+        /*
+         * 静态资源给缓存头。首页最重的是 echarts.min.js 与 11 张封面，原来每次刷新都重下，
+         * 讲师在教室的弱网里演示时首屏要等好几秒。assets 下的文件名不随内容变化，只给一天，
+         * 换图后不至于看到旧图；uploads 下的文件名是随机生成的，内容不会再变，给七天。
+         */
+        if (path.startsWith("/assets/")) {
+            response.setHeader("Cache-Control", "public, max-age=86400");
+        } else if (path.startsWith("/uploads/")) {
+            response.setHeader("Cache-Control", "private, max-age=604800");
+        }
+
         if (path.startsWith("/uploads/") && !WebUtil.isSignedIn(request)) {
             response.sendRedirect(request.getContextPath() + "/login");
             return;
