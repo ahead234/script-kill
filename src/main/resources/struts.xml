@@ -13,6 +13,14 @@
     <constant name="struts.i18n.encoding" value="UTF-8"/>
     <!-- 允许无扩展名的地址，保持原有 /scripts、/admin/dashboard 这类路径不变 -->
     <constant name="struts.action.extension" value=",action"/>
+    <!--
+        健康检查不走 Struts（实验七）。
+        注意：排除规则只认这个常量，写在 web.xml 里的同名 init-param 是无效的——
+        Struts 2.5 的 InitOperations 只从 struts.action.excludePattern 读取。
+        之前 /assets 能正常访问，是因为它带 .css 扩展名、不匹配上面的 action 扩展名约定，
+        Struts 找不到映射就放行了；/health 没有扩展名，被当成 action 去查，于是 404。
+    -->
+    <constant name="struts.action.excludePattern" value="/health.*"/>
     <constant name="struts.enable.DynamicMethodInvocation" value="false"/>
     <constant name="struts.mapper.alwaysSelectFullNamespace" value="false"/>
     <constant name="struts.ui.theme" value="simple"/>
