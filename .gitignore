@@ -44,3 +44,7 @@ src/main/resources/db.properties
 ### 部署本地参数（口令）###
 .env
 deploy/.env
+
+### JVM 崩溃日志（排查完即删，不入库）###
+hs_err_pid*.log
+replay_pid*.log
