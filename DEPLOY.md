@@ -60,6 +60,21 @@ set "CATALINA_OPTS=-Xms256m -Xmx512m -Dfile.encoding=UTF-8 -Duser.timezone=Asia/
 
 `setenv.bat` 由 `catalina.bat` 自动调用，无需改系统环境变量。
 
+> **两条硬约束（实验七踩到后补上）**
+> 1. `setenv.bat` 只写 ASCII 字符，且用 CRLF 换行。cmd.exe 按 OEM 代码页（简体中文为 936）读批处理，
+>    UTF-8 中文注释会被解成乱码，个别字节序列还会让 `rem` 行失去注释效果、被当成命令执行，
+>    每次启动都刷一行“不是内部或外部命令”。
+> 2. 端口不要直接改 `conf\server.xml`。仓库提供 `deploy\tomcat\conf\server.xml.template`，
+>    四个端口写成 `${http.port}` 之类的占位符，由 `setenv.bat` 里的 `-Dhttp.port=...` 传入：
+>
+> ```powershell
+> Copy-Item deploy\tomcat\conf\server.xml.template D:\deploy\tomcat9\conf\server.xml -Force
+> ```
+>
+> 这样换端口只改 `setenv.bat` 的 `HTTP_PORT`，XML 永远不动；占位符没有默认值，漏传会启动失败，
+> 属于“宁可启动不了，也不要默默监听错端口”。
+
+
 ---
 
 ## 4. 初始化数据库
@@ -100,7 +115,7 @@ Tomcat 的 `autoDeploy=true` 会在启动时自动展开 WAR；若目录已存�
 
 ---
 
-## 6. 数据库连接配置
+## 6. 数据库连接与外部配置
 
 `util/Database` 按 **环境变量 > `db.properties` > 代码默认值** 的顺序取参数：
 
@@ -116,7 +131,34 @@ Tomcat 的 `autoDeploy=true` 会在启动时自动展开 WAR；若目录已存�
 set "DB_PASSWORD=你的数据库口令"
 ```
 
-本机演示直接使用 `src/main/resources/db.properties` 中的本地配置。
+本机演示直接使用 `src/main/resources/db.properties` 中的本地配置（该文件已被 `.gitignore` 排除，
+仓库里只有 `db.properties.example`）。
+
+### 6.1 所有可外置项（实验七加固）
+
+| 配置项 | 落在哪 | 怎么改 | 默认值 |
+| --- | --- | --- | --- |
+| JDK 路径 | `bin\setenv.bat` | `JAVA_HOME` | 无，必须显式指定 |
+| HTTP / shutdown / HTTPS 端口 | `bin\setenv.bat` | `HTTP_PORT` 等 + `server.xml.template` 占位符 | 8080 / 8005 / 8443 |
+| 上下文路径 | `conf\Catalina\localhost\app.xml` | `path="/"` 或 `path="/sk"`，见 `deploy\tomcat\conf\Catalina\localhost\app.xml.template` | WAR 文件名 |
+| 数据库地址/账号/口令 | `bin\setenv.bat` 或外部 `db.properties` | `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | 见代码默认值 |
+| 容器部署口令 | 仓库根目录 `.env` | `MYSQL_ROOT_PASSWORD`、`WEB_PORT`，模板见 `.env.example` | 无，缺值 compose 报错 |
+
+上下文路径外置的做法（部署到根路径）：
+
+```powershell
+# 1) WAR 放到 webapps 之外
+New-Item -ItemType Directory -Path D:\deploy\apps -Force
+Copy-Item target\script-booking-system.war D:\deploy\apps\
+# 2) 描述符指定 docBase 与 path
+Copy-Item deploy\tomcat\conf\Catalina\localhost\app.xml.template `
+          D:\deploy\tomcat9\conf\Catalina\localhost\app.xml
+# 3) 删掉 webapps 里的同名 WAR，避免同一应用被自动部署两份
+Remove-Item D:\deploy\tomcat9\webapps\script-booking-system.war -ErrorAction SilentlyContinue
+```
+
+之后访问 `http://<主机IP>:8080/` 即进入应用；想换回子路径只改 `path`，不重新打包。
+
 
 ---
 
@@ -138,6 +180,9 @@ Catalina.start [16663]毫秒后服务器启动
 验证顺序：
 
 ```powershell
+# 0) 健康检查：进程 + 数据库都正常才 200，任一项异常返回 503
+curl.exe --noproxy "*" -i http://127.0.0.1:8080/script-booking-system/health
+
 # 1) 端口监听
 netstat -ano | findstr :8080
 
@@ -148,7 +193,16 @@ curl.exe --noproxy "*" -I http://127.0.0.1:8080/script-booking-system/login
 curl.exe --noproxy "*" -I http://192.168.163.57:8080/script-booking-system/login
 ```
 
-两者都应返回 `HTTP/1.1 200`。浏览器打开局域网地址，用演示账号登录：
+`/health` 的正常响应（字段含义见 7.1）：
+
+```json
+{"status":"UP","app":"script-booking-system","version":"1.0.0",
+ "contextPath":"/script-booking-system","server":"Apache Tomcat/9.0.122",
+ "java":"1.8.0_504","uptimeSeconds":23,"time":"2026-11-30 17:28:33+08:00",
+ "checks":{"database":{"status":"UP","costMs":578}}}
+```
+
+其余两项都应返回 `HTTP/1.1 200`。浏览器打开局域网地址，用演示账号登录：
 
 | 账号 | 密码 | 角色 | 可做什么 |
 | --- | --- | --- | --- |
@@ -159,7 +213,55 @@ curl.exe --noproxy "*" -I http://192.168.163.57:8080/script-booking-system/login
 
 > 演示口令为 BCrypt 存储的 `123456`，仅用于教学；对外发布前必须改掉。
 
+### 7.1 健康检查与一键验证
+
+`/health` 是唯一不参与业务鉴权的入口，只回三样东西：应用是否起来、数据库是否连得上、连一次花多久。
+判定规则是“进程活着 **且** 数据库可用”，任一条件不满足返回 **503**——这样负载均衡和部署脚本
+可以只看状态码，不必解析页面。
+
+| 字段 | 含义 |
+| --- | --- |
+| `status` | `UP` / `DOWN`，`DOWN` 时 HTTP 状态码为 503 |
+| `contextPath` | 当前上下文路径，用来确认访问到的就是目标部署 |
+| `server` / `java` | Tomcat 与 JDK 版本，换机器后第一眼要看的两项 |
+| `uptimeSeconds` | 距本次启动的秒数，判断是不是刚重启过 |
+| `checks.database.costMs` | 取一次连接并执行 `SELECT 1` 的耗时；持续变大说明连接池或库有问题 |
+| `checks.database.error` | 仅 `DOWN` 时出现，是脱敏后的异常摘要 |
+
+部署脚本已经把上述检查串成一条命令，退出码 0 表示全部通过：
+
+```powershell
+# Windows
+powershell -ExecutionPolicy Bypass -File deploy\verify.ps1
+powershell -ExecutionPolicy Bypass -File deploy\verify.ps1 -BaseUrl http://192.168.1.20:8080/script-booking-system
+```
+
+```bash
+# Linux / Git Bash
+./deploy/verify.sh
+./deploy/verify.sh http://192.168.1.20:8080/script-booking-system
+```
+
+正常输出：
+
+```
+验证目标: http://127.0.0.1:8080/script-booking-system
+-----------------------------------------------
+  [PASS] 健康检查 /health       HTTP 200
+  [PASS] 应用状态               status=UP version=1.0.0
+  [PASS] 数据库连通              database=UP costMs=8
+  [INFO] server=Apache Tomcat/9.0.122 java=1.8.0_504 contextPath=/script-booking-system uptime=20s
+  [PASS] 登录页 /login         HTTP 200
+  [PASS] 静态资源 css           HTTP 200
+-----------------------------------------------
+结果: 全部通过
+```
+
+> `verify.ps1` 必须存成 **UTF-8 with BOM**。Windows PowerShell 5.1 读无 BOM 的 UTF-8 脚本时按
+> GBK 解码，中文注释会把引号截断，报“字符串缺少终止符”，看起来像语法错误，其实是编码问题。
+
 ---
+
 
 ## 8. 开放局域网访问
 
@@ -214,7 +316,35 @@ JDK 或 Tomcat 版本不对，必须 JDK 8 + Tomcat 9。
 `-Duser.timezone=Asia/Shanghai` 与 JDBC 的 `serverTimezone=Asia/Shanghai` 必须同时设，否则“页面时间对、入库时间错”。
 
 **Q7 端口被占用**
-`netstat -ano | findstr :8080` 查到 PID 后 `taskkill /PID <pid> /F`，或把 `conf\server.xml` 的 `<Connector port="8080"` 改成 8081 并放行新端口。
+`netstat -ano | findstr :8080` 查到 PID 后 `taskkill /PID <pid> /F`；或把 `setenv.bat` 的
+`HTTP_PORT` 与 `SHUTDOWN_PORT` 改成别的值（例如 8081 / 8006）并放行新端口。不要直接编辑
+`server.xml`——模板里的端口是占位符，改 XML 反而会被下次覆盖掉。
+
+**Q8 `/health` 返回 404，但 `/login` 正常**
+不是 Servlet 没注册，而是被 Struts 拦下了。本项目 `struts.action.extension` 含空扩展名，
+`/health` 没有扩展名就被当成 action 去找映射，找不到就 404。正确做法是在 `struts.xml` 里配
+`<constant name="struts.action.excludePattern" value="/health.*"/>`。
+**注意：写在 web.xml 的 filter `<init-param>` 里无效**——Struts 2.5 的 `InitOperations`
+只从上述常量读取（可用 `javap -c` 在 `InitOperations.buildExcludedPatternsList` 里看到
+`ldc "struts.action.excludePattern"`）。之前 `/assets/*.css` 能访问是假象：它们带扩展名，
+本来就不匹配 action 规则。
+
+**Q9 `/health` 返回 503，`checks.database.error` 有内容**
+说明 Tomcat 起来了但连不上库。按顺序核对：MySQL 服务是否启动、`DB_URL` 的库名与端口、
+`DB_PASSWORD` 是否被 `setenv.bat` 覆盖成了错值。503 而不是 500 是有意的：反代据此摘流量。
+
+**Q10 覆盖 WAR 后热部署报“无法被彻底删除”**
+Windows 上 JVM 持有 `WEB-INF\lib` 里的 jar 句柄，Tomcat 删不掉旧目录，新旧文件混在一起，
+表现为“部署完成但页面 404”。处理方式：`shutdown.bat` → 删除 `webapps\script-booking-system` 目录
+→ 再 `startup.bat`。生产环境应停实例再发布，不要依赖热部署。
+
+**Q11 启动日志出现“‘xx’ 不是内部或外部命令”**
+`setenv.bat` / `startup.bat` 里有 UTF-8 中文注释或 LF 换行。改成纯 ASCII + CRLF 即可。
+
+**Q12 上下文路径对不上**
+WAR 名就是上下文路径；用 `conf\Catalina\localhost\app.xml` 可以覆盖成 `/` 或任意前缀。
+访问 404 时先看 `/health` 返回的 `contextPath` 字段，它直接告诉你应用挂在哪。
+
 
 ---
 
@@ -270,13 +400,17 @@ location / { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; }
 仓库根目录提供 `Dockerfile`、`docker-compose.yml`、`.dockerignore`：
 
 ```bash
+cp .env.example .env        # 先填 MYSQL_ROOT_PASSWORD 与 WEB_PORT，仓库里没有可用口令
 mvn clean package
 docker compose up -d --build
-docker compose ps          # sk-mysql 应为 healthy，sk-web 映射 8081:8080
+docker compose ps          # sk-mysql / sk-web 都应显示 healthy
 curl -I http://localhost:8081/script-booking-system/login
 ```
 
 数据库首次启动自动执行 `sql/schema.sql` 与 `sql/seed.sql`。宿主机端口用 8081，避开 IDE 的 8080。
+`sk-web` 的 healthcheck 直接请求 `/health` 并检查状态行是否为 200，因此“容器在跑但库断了”会显示
+`unhealthy`，而不是骗人的 `running`。
+
 
 > 本机 Docker Desktop 的 WSL2 后端被安全策略禁用（`wsl.exe` 在黑名单），引擎无法启动，因此本次部署未走容器路线，改用第 3–7 节的独立 Tomcat 实例。
 
@@ -293,3 +427,24 @@ curl -I http://localhost:8081/script-booking-system/login
 - [ ] `player` 能提交预约，场次余位减少
 - [ ] `player` 能改期，原场次余位恢复、目标场次减少
 - [ ] 重启 Tomcat 后数据仍在（数据库独立于应用）
+- [ ] `deploy\verify.ps1`（或 `deploy/verify.sh`）退出码为 0
+
+---
+
+## 附录 D：部署工件清单
+
+| 工件 | 仓库路径 | 作用 |
+| --- | --- | --- |
+| 容器镜像定义 | `Dockerfile` | 基于 `tomcat:9.0-jdk8-temurin`，把 WAR 部署为 ROOT |
+| 一键编排 | `docker-compose.yml` | MySQL 8 + 应用两容器，含双健康检查 |
+| 容器环境变量模板 | `.env.example` | 口令与宿主机端口，复制为 `.env` 使用 |
+| 容器忽略清单 | `.dockerignore` | 不把 `target/`、`.git/`、日志打进构建上下文 |
+| 部署手册 | `DEPLOY.md` | 本文，Windows 主线 + Linux / 容器附录 |
+| 数据库初始化 | `sql/schema.sql`、`sql/seed.sql` | 建库建表、演示数据 |
+| 增量升级脚本 | `sql/upgrade-*.sql` | 已有库的结构变更（房间、封面、改期等） |
+| Tomcat 配置模板 | `deploy/tomcat/conf/server.xml.template` | 端口占位符，配合 `-Dhttp.port` |
+| 上下文路径模板 | `deploy/tomcat/conf/Catalina/localhost/app.xml.template` | 把应用挂到 `/` 或任意前缀 |
+| 实例参数模板 | `deploy/setenv.bat.template`、`deploy/setenv.sh.template` | JDK、端口、数据库、JVM 参数集中处 |
+| 部署后验证 | `deploy/verify.ps1`、`deploy/verify.sh` | 一条命令验证健康检查、登录页、静态资源 |
+| 配置示例 | `src/main/resources/db.properties.example` | 本地开发配置模板（真文件不入库） |
+
