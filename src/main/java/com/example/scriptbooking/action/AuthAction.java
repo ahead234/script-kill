@@ -4,6 +4,7 @@ import com.example.scriptbooking.dao.OperationLogDao;
 import com.example.scriptbooking.exception.BusinessException;
 import com.example.scriptbooking.model.User;
 import com.example.scriptbooking.service.AuthService;
+import com.example.scriptbooking.util.WebUtil;
 
 import javax.servlet.http.HttpSession;
 
@@ -36,12 +37,15 @@ public class AuthAction extends BaseAction {
     public String login() throws Exception {
         try {
             User user = authService.authenticate(username, password, clientIp());
-            request().changeSessionId();
             HttpSession session = request().getSession();
+            // 拦截器记下的目标地址：会话超时后点深链接，登录完直接回到那一页，不用自己再找一遍
+            String target = WebUtil.safeNext((String) session.getAttribute("loginNext"), request().getContextPath());
+            session.removeAttribute("loginNext");
+            request().changeSessionId();
             session.setAttribute("currentUser", user);
             session.removeAttribute("csrfToken");
             logDao.insert(user.getId(), "LOGIN", "USER", user.getId(), "用户登录", clientIp());
-            return redirectTo(user.homePath());
+            return redirectTo(target == null ? user.homePath() : target);
         } catch (BusinessException e) {
             setError(e.getMessage());
             setPageTitle("登录");

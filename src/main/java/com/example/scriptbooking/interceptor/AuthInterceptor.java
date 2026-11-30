@@ -40,6 +40,7 @@ public class AuthInterceptor extends AbstractInterceptor {
 
         User user = WebUtil.currentUser(request);
         if (user == null) {
+            rememberTarget(request, session);
             return "login";
         }
         for (String role : roles.split(",")) {
@@ -54,6 +55,24 @@ public class AuthInterceptor extends AbstractInterceptor {
     private boolean constantTimeEquals(String expected, String actual) {
         if (expected == null || actual == null) return false;
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * 记住被拦下的目标地址，登录成功后原路返回。
+     * 放在 session 而不是 URL 参数里：登录页是 GET /login，表单 POST 回 /login，
+     * 夹带查询参数要在 JSP 里多维护一个隐藏域，session 属性天然跨这两步。
+     */
+    private void rememberTarget(HttpServletRequest request, HttpSession session) {
+        String contextPath = request.getContextPath();
+        String target = request.getRequestURI();
+        if (!contextPath.isEmpty() && target.startsWith(contextPath)) {
+            target = target.substring(contextPath.length());
+        }
+        String query = request.getQueryString();
+        if (query != null && !query.isEmpty()) target = target + "?" + query;
+        if (WebUtil.safeNext(target, contextPath) != null) {
+            session.setAttribute("loginNext", target);
+        }
     }
 
     public String getRoles() {

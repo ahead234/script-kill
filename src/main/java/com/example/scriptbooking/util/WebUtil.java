@@ -90,4 +90,26 @@ public final class WebUtil {
         if (forwarded != null && !forwarded.trim().isEmpty()) return forwarded.split(",")[0].trim();
         return request.getRemoteAddr();
     }
+
+    /**
+     * 登录后回跳地址的白名单校验：只接受本站的绝对路径。
+     *
+     * <p>回跳参数是攻击者可控的，直接 `sendRedirect` 就是把本站当跳板做开放重定向，
+     * 钓鱼页只要发一条 `/login?next=//evil.com` 的链接，用户看到的域名就是本站。
+     * 因此只放行以单个 `/` 开头、不含反斜杠与换行的路径，并剥掉上下文前缀
+     * （调用方拼跳转地址时会再加一次，留着会变成 `/app/app/bookings`）。
+     *
+     * @return 可用的站内路径；不合法时返回 null，由调用方回落到角色首页
+     */
+    public static String safeNext(String raw, String contextPath) {
+        if (raw == null) return null;
+        String target = raw.trim();
+        if (target.isEmpty() || target.length() > 512) return null;
+        if (!target.startsWith("/") || target.startsWith("//")) return null;
+        if (target.indexOf('\\') >= 0 || target.indexOf('\r') >= 0 || target.indexOf('\n') >= 0) return null;
+        if (contextPath != null && !contextPath.isEmpty() && target.startsWith(contextPath + "/")) {
+            target = target.substring(contextPath.length());
+        }
+        return target;
+    }
 }
