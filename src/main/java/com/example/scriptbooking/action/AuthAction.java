@@ -35,7 +35,7 @@ public class AuthAction extends BaseAction {
 
     public String login() throws Exception {
         try {
-            User user = authService.authenticate(username, password);
+            User user = authService.authenticate(username, password, clientIp());
             request().changeSessionId();
             HttpSession session = request().getSession();
             session.setAttribute("currentUser", user);
