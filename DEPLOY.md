@@ -140,7 +140,7 @@ set "DB_PASSWORD=你的数据库口令"
 | --- | --- | --- | --- |
 | JDK 路径 | `bin\setenv.bat` | `JAVA_HOME` | 无，必须显式指定 |
 | HTTP / shutdown / HTTPS 端口 | `bin\setenv.bat` | `HTTP_PORT` 等 + `server.xml.template` 占位符 | 8080 / 8005 / 8443 |
-| 上下文路径 | `conf\Catalina\localhost\app.xml` | `path="/"` 或 `path="/sk"`，见 `deploy\tomcat\conf\Catalina\localhost\app.xml.template` | WAR 文件名 |
+| 上下文路径 | `conf\Catalina\localhost\<名字>.xml` | 文件名即路径：`ROOT.xml` → `/`，`sk.xml` → `/sk` | WAR 文件名 |
 | 数据库地址/账号/口令 | `bin\setenv.bat` 或外部 `db.properties` | `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | 见代码默认值 |
 | 容器部署口令 | 仓库根目录 `.env` | `MYSQL_ROOT_PASSWORD`、`WEB_PORT`，模板见 `.env.example` | 无，缺值 compose 报错 |
 
@@ -150,14 +150,15 @@ set "DB_PASSWORD=你的数据库口令"
 # 1) WAR 放到 webapps 之外
 New-Item -ItemType Directory -Path D:\deploy\apps -Force
 Copy-Item target\script-booking-system.war D:\deploy\apps\
-# 2) 描述符指定 docBase 与 path
+# 2) 描述符指定 docBase；文件名决定上下文路径（ROOT.xml = 根路径，sk.xml = /sk）
 Copy-Item deploy\tomcat\conf\Catalina\localhost\app.xml.template `
-          D:\deploy\tomcat9\conf\Catalina\localhost\app.xml
+          D:\deploy\tomcat9\conf\Catalina\localhost\ROOT.xml
 # 3) 删掉 webapps 里的同名 WAR，避免同一应用被自动部署两份
 Remove-Item D:\deploy\tomcat9\webapps\script-booking-system.war -ErrorAction SilentlyContinue
 ```
 
-之后访问 `http://<主机IP>:8080/` 即进入应用；想换回子路径只改 `path`，不重新打包。
+之后访问 `http://<主机IP>:8080/` 即进入应用；想换回子路径只改描述符文件名，不重新打包。
+`path` 属性在这里无效（Tomcat 以文件名为准），写了也会被忽略——`app.xml` 对应的就是 `/app`。
 
 
 ---
@@ -342,8 +343,9 @@ Windows 上 JVM 持有 `WEB-INF\lib` 里的 jar 句柄，Tomcat 删不掉旧目�
 `setenv.bat` / `startup.bat` 里有 UTF-8 中文注释或 LF 换行。改成纯 ASCII + CRLF 即可。
 
 **Q12 上下文路径对不上**
-WAR 名就是上下文路径；用 `conf\Catalina\localhost\app.xml` 可以覆盖成 `/` 或任意前缀。
-访问 404 时先看 `/health` 返回的 `contextPath` 字段，它直接告诉你应用挂在哪。
+WAR 名就是上下文路径；用 `conf\Catalina\localhost\ROOT.xml`（或 `sk.xml`）可以覆盖成根路径或任意前缀，
+文件名即路径，`path` 属性不生效。访问 404 时先看 `/health` 返回的 `contextPath` 字段，它直接告诉你
+应用挂在哪——实验七第一次把描述符写成 `app.xml` 却按 `/` 访问，就是这个原因。
 
 
 ---
