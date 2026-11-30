@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    上下文路径外置模板（实验七加固项二）。
+
+    用法：复制到 %CATALINA_BASE%\conf\Catalina\localhost\app.xml
+          （文件名 app 只是描述符名，访问前缀由下面 path 决定）
+    然后：
+      1) 把 WAR 放到 webapps 之外的目录，例如 D:\deploy\apps\；
+      2) docBase 改成该 WAR 的绝对路径；
+      3) 删除 webapps\script-booking-system.war，避免同一应用被自动部署两份；
+      4) 重启 Tomcat。
+
+    path="/" 表示部署到根路径，访问 http://host:8080/ 即进入应用；
+    path="/sk" 则是 http://host:8080/sk/。改路径只动这一行，不重命名 WAR、不重新打包。
+-->
+<Context docBase="D:/deploy/apps/script-booking-system.war"
+         path="/"
+         reloadable="false">
+</Context>

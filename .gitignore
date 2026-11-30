@@ -40,3 +40,7 @@ build/
 src/main/resources/db.properties
 
 .idea/
+
+### 部署本地参数（口令）###
+.env
+deploy/.env

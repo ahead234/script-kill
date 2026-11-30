@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# ============================================================
+# script-booking-system 部署参数模板（Linux）
+# 复制到 $CATALINA_BASE/bin/setenv.sh 并 chmod +x，Tomcat 启动时自动加载。
+# ============================================================
+
+# ---- 1. JDK：必须 8 或 11 ----
+export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+
+# ---- 2. 端口：与 conf/server.xml 的 ${http.port} 等占位符配合 ----
+export HTTP_PORT=8080
+export SHUTDOWN_PORT=8005
+export HTTPS_PORT=8443
+
+# ---- 3. 数据库：口令从部署环境注入，不写进仓库 ----
+export DB_URL='jdbc:mysql://127.0.0.1:3306/script_booking?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true'
+export DB_USERNAME='script_app'
+export DB_PASSWORD='change_me'
+
+# ---- 4. JVM 参数 ----
+export CATALINA_OPTS="-Xms256m -Xmx512m -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai \
+-Dhttp.port=${HTTP_PORT} -Dshutdown.port=${SHUTDOWN_PORT} -Dhttps.port=${HTTPS_PORT}"

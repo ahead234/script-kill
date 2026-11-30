@@ -1,0 +1,32 @@
+@echo off
+rem ============================================================
+rem script-booking-system deployment parameters (Windows template)
+rem Copy to %CATALINA_BASE%\bin\setenv.bat and edit the values below.
+rem catalina.bat calls this file automatically.
+rem
+rem NOTE: keep this file ASCII-only. cmd.exe decodes .bat by the OEM
+rem code page (936 on zh-CN), so UTF-8 Chinese comments are read as
+rem garbage and a broken "rem" line may be executed as a command.
+rem Keep CRLF line endings as well.
+rem ============================================================
+
+rem ---- 1. JDK: 8 or 11 only (compile target 1.8, javax.* namespace) ----
+set "JAVA_HOME=D:\appdata\jdk"
+
+rem ---- 2. Ports: consumed by conf\server.xml placeholders ----
+rem      Parallel deployments only need to change these three lines.
+set "HTTP_PORT=8080"
+set "SHUTDOWN_PORT=8005"
+set "HTTPS_PORT=8443"
+
+rem ---- 3. Database: env var > db.properties > code default ----
+rem      Keep the password out of the WAR and out of the repository.
+set "DB_URL=jdbc:mysql://localhost:3306/script_booking?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+set "DB_USERNAME=root"
+set "DB_PASSWORD=change_me"
+
+rem ---- 4. JVM options: encoding, timezone, heap, ports ----
+set "CATALINA_OPTS=-Xms256m -Xmx512m -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -Dhttp.port=%HTTP_PORT% -Dshutdown.port=%SHUTDOWN_PORT% -Dhttps.port=%HTTPS_PORT%"
+
+rem ---- 5. Optional: keep db config outside the WAR ----
+rem set "CATALINA_OPTS=%CATALINA_OPTS% -Dscriptbooking.config=D:\deploy\conf\db.properties"
