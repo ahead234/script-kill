@@ -20,7 +20,8 @@
 | 端口 | 8080（应用）、3306（数据库） | `netstat -ano \| findstr :8080` |
 | 构建工具 | Maven 3.9.14 | `mvn -v` |
 
-> 版本红线：**JDK 8 + Tomcat 9**。Tomcat 10 起包名改为 `jakarta.*`，本项目基于 `javax.*`，在 Tomcat 10 里无法启动。
+> 版本红线：**JDK 8 + Tomcat 9**。Tomcat 10 起 Servlet / JSP API 的包名已整体更换（新的 `jakarta` 命名空间），
+> 本项目基于 `javax.*`，在 Tomcat 10 里无法启动。
 
 ---
 
@@ -84,6 +85,16 @@ mysql -uroot -p < sql\schema.sql     # 建库建表（会 DROP 重建，仅全�
 mysql -uroot -p < sql\seed.sql       # 灌演示数据
 ```
 
+`schema.sql` 开头会 `SET FOREIGN_KEY_CHECKS=0` 并逐表 `DROP`，**不要对已有数据的库直接执行**；
+`seed.sql` 先清空再插入，可重复导入。
+
+Windows 下 `<` 重定向可能因控制台代码页把中文灌成乱码，推荐改用 `source`：
+
+```powershell
+mysql -uroot -p --default-character-set=utf8mb4 -e "source D:/.../sql/schema.sql"
+mysql -uroot -p --default-character-set=utf8mb4 -e "source D:/.../sql/seed.sql"
+```
+
 已有数据升级时不要跑 `schema.sql`，改用增量脚本：
 
 ```powershell
@@ -102,6 +113,21 @@ booking  play_session  review  room  script_book
 sys_operation_log  sys_role  sys_user  sys_user_role
 ```
 
+### 4.1 演示账号
+
+`seed.sql` 导入后，下列账号口令均为 `123456`（BCrypt 存储，仅本地教学演示用）：
+
+| 账号 | 角色 | 用途 |
+| --- | --- | --- |
+| `admin` | 系统管理员 | 后台全部功能 |
+| `manager` | 店长 | 剧本 / 场次 / 预约 / 评价管理 |
+| `staff` | 店员 | 到店、完成、未到店等现场操作 |
+| `player` | 玩家 | 前台浏览、预约、评价 |
+| `viewer` | 只读用户 | 只读验证 |
+| `disabled` | 玩家（已禁用） | 验证禁用账号无法登录 |
+
+上线前必须删除或改掉这批账号，见第 10 节安全检查清单。
+
 ---
 
 ## 5. 部署 WAR
@@ -112,6 +138,18 @@ Copy-Item target\script-booking-system.war D:\deploy\tomcat9\webapps\
 
 上下文路径由 WAR 文件名决定，访问地址为 `http://<主机IP>:8080/script-booking-system/`。
 Tomcat 的 `autoDeploy=true` 会在启动时自动展开 WAR；若目录已存在且时间戳落后于 WAR，会先删除旧目录再重新展开。
+
+### 5.1 图片资源与持久化
+
+| 路径 | 存放位置 | 随 WAR 打包 | 重新部署后 | 访问控制 |
+| --- | --- | --- | --- | --- |
+| `/assets/img/...` | `src/main/webapp/assets/img/` | 是 | 永久保留 | 匿名可访问 |
+| `/uploads/covers/...` | Tomcat 部署目录（运行时生成） | 否 | **会丢失** | 仅登录用户 |
+
+后台「剧本管理 → 编辑剧本」上传的封面写入部署目录的 `uploads/covers/`，文件名由服务端生成为
+`script-` + 12 位随机串 + 扩展名，数据库 `cover_path` 记相对路径。因此**重新部署前要备份 `uploads/`**；
+本项目的正式封面直接放进 `webapp/assets/img/`，再用 `sql/upgrade-script-covers.sql` 把库指过去，
+避开这个坑。这是当前实现的已知限制，若要根治应把上传目录外置并用 Servlet 提供读取。
 
 ---
 
@@ -296,7 +334,20 @@ Copy-Item 新的.war D:\deploy\tomcat9\webapps\script-booking-system.war -Force
 
 ---
 
-## 10. 常见问题（本次部署实际踩到的）
+## 10. 安全检查清单（上线前逐条确认）
+
+- 删除或修改全部演示账号（`admin`、`manager`、`staff`、`player`、`viewer`、`disabled`）。
+- `db.properties` 不要带真实口令入库；用 `DB_*` 环境变量注入，仓库里只保留 `db.properties.example`。
+- 数据库账号遵循最小权限：应用账号只授予 `script_booking` 库的 SELECT / INSERT / UPDATE / DELETE，不要用 root。
+- 确认 `struts.devMode=false`（仓库默认已关闭）。
+- 统一 JVM、Tomcat、MySQL 时区为 `Asia/Shanghai`，否则“页面时间对、入库时间错”。
+- HTTPS：在 Tomcat 配 TLS，或置于反向代理之后，并确认 `X-Forwarded-Proto` 传递。
+- MySQL 8 的 `caching_sha2_password` 需要 JDBC 串保留 `allowPublicKeyRetrieval=true`（默认配置已含）。
+- 登录接口已按「账号 + IP」限流（10 分钟 5 次失败锁 5 分钟），多实例部署时该计数按实例独立，如需全局一致要换成共享存储。
+
+---
+
+## 11. 常见问题（本次部署实际踩到的）
 
 **Q1 启动脚本一闪而过、8080 没有监听**
 `startup.bat` 依赖一个控制台窗口，窗口被关闭进程就退出。验证阶段用 `catalina.bat run` 前台运行看报错，稳定后再交给服务/计划任务托管。
