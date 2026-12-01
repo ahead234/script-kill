@@ -112,9 +112,9 @@ script_kil/
 | 方向 | 执行人 | 状态 | 证据 |
 | --- | --- | --- | --- |
 | 我部署搭档的项目 | 张兴利 → 吴学孟（24110741085）的 `tax-business-mangement` | 已完成 | 实验六：独立实例 `D:\deploy\tomcat-tax`（JDK 11 / 18082），登录页 200，申报—审核闭环落库，金额合计 1,678,000 → 4,203,000 |
-| 搭档部署本项目 | 吴学孟 → 本项目 | 已完成 | 实验七：本机独立部署（JDK 11 + Tomcat 9），`deploy/verify.sh` 五项全过、退出码 0；交接单见 [docs/pair-deploy-handoff.md](docs/pair-deploy-handoff.md) |
+| 搭档部署本项目 | 吴学孟 → 本项目 | 已完成 | 实验七：本机独立部署（Windows 11 + JDK 11 + Tomcat 9），`deploy/verify.sh` 五项全过、退出码 0；交接单见 [docs/pair-deploy-handoff.md](docs/pair-deploy-handoff.md) |
 
-两个方向均已闭环。本项目由吴学孟在其本机（JDK 11 + Tomcat 9）按 `DEPLOY.md` 独立部署成功，
+两个方向均已闭环。本项目由吴学孟在其本机（Windows 11 + JDK 11 + Tomcat 9）按 `DEPLOY.md` 独立部署成功，
 部署后 `deploy/verify.sh` 五项检查全过。整个过程不用我的机器、不看我的运行结果，
 只凭仓库里的文档与脚本就能跑起来——这才是这一栏要证明的事。
 
