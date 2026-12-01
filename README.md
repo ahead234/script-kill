@@ -66,7 +66,7 @@ cp src/main/resources/db.properties.example src/main/resources/db.properties
 #    或改用环境变量：DB_URL / DB_USERNAME / DB_PASSWORD
 
 # 4. 构建并测试
-mvn clean package          # 15 个单元测试随构建执行
+mvn clean package          # 20 个单元测试随构建执行
 
 # 5. 部署到 Tomcat 9
 cp target/script-booking-system.war $CATALINA_HOME/webapps/
